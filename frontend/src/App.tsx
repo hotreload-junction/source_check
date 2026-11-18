@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { Wordmark } from './Brand';
 import { Canvas, graphSize, type CanvasHandle, type Ctx } from './Canvas';
+import { ClaimView } from './ClaimView';
 import { Panel } from './Panel';
 import { useCompact, useNarrow, useViewport } from './responsive';
-import { TrustBar } from './TrustPanel';
+import { ResultHeader } from './ResultHeader';
 import { ARTICLE_V, CL, CLAIM_V, TH, srcName } from './theme';
 import { buildTree, emptyLive, fromLive, fromResult, type Live, type TEdge, type TNode } from './tree';
 import type { Analysis, ClaimVerdict, DemoCase, Progress } from './types';
@@ -22,15 +22,6 @@ const upsert = <T extends { id: string }>(list: T[], x: T) => {
 export default function App({ initial }: { initial: { url?: string; demo?: string; question?: string; job?: string } }) {
   const compact = useCompact();
   const narrow = useNarrow();
-  const top = useRef<HTMLDivElement>(null);
-  const [topH, setTopH] = useState(0);
-  useEffect(() => {   // narrow: the canvas takes the screen height left under header + trust bar
-    const el = top.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setTopH(el.offsetHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const [vw, vh] = useViewport();
   const [url, setUrl] = useState('');
   const [question, setQuestion] = useState('');        // F6: the question of the analysis on screen
@@ -41,6 +32,7 @@ export default function App({ initial }: { initial: { url?: string; demo?: strin
   const [rev, setRev] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [cur, setCur] = useState<string | null>(null);   // narrow: the claim shown in the carousel
   const [dd, setDd] = useState<string | null>(null);
   const [ov, setOv] = useState<Record<string, ClaimVerdict>>({}); // local reviewer overrides, keyed by edge id
   const order = useRef(new Map<string, number>());
@@ -76,7 +68,7 @@ export default function App({ initial }: { initial: { url?: string; demo?: strin
     token.current++;
     order.current = new Map();
     setAnalysis(null); setLive(emptyLive()); setProgress(null); setError(null);
-    setRev(0); setSel(null); setFocus(null); setDd(null); setOv({}); setCached(false);
+    setRev(0); setSel(null); setFocus(null); setCur(null); setDd(null); setOv({}); setCached(false);
     focusRef.current = null;
     return token.current;
   };
@@ -169,6 +161,7 @@ export default function App({ initial }: { initial: { url?: string; demo?: strin
   };
   const pickClaim = (id: string) => {
     const on = focus !== id;
+    if (narrow) { setCur(id); setSel((s) => (s === id ? null : id)); setDd(null); return; }   // phone: the carousel shows it, the sheet opens
     setFocus(on ? id : null); setSel(on ? id : null); setDd(null);
     focusRef.current = on ? id : null;
     fitSoon();
@@ -213,48 +206,36 @@ export default function App({ initial }: { initial: { url?: string; demo?: strin
     return () => { document.body.style.overflow = prev; };
   }, [compact, sn]);
 
-  const px = compact ? 14 : 18;
   // phones: the canvas is only as tall as the graph needs at the width-fitting zoom (a wide, flat tree leaves no dead space), at most 66 % of the screen
   const [gW, gH] = graphSize(tree);
-  // narrow (vertical outline, vlayout.ts): the graph grows downwards, so the canvas fills the rest of the screen above the legend bar
-  const canvasH = narrow ? Math.max(360, vh - topH - 49)
-    : Math.round(Math.min(vh * 0.66, Math.max(340, gH * Math.min(1.3, Math.max(0.18, (vw - 36) / gW)) + 96)));
-  const header = (
-    <div style={{
-      display: 'grid', gridTemplateColumns: compact ? 'auto 1fr' : '1fr auto 1fr', alignItems: 'center', justifyItems: 'start', gap: compact ? 8 : 14, flex: 'none',
-      padding: compact ? `max(10px, env(safe-area-inset-top)) max(${px}px, env(safe-area-inset-right)) 8px max(${px}px, env(safe-area-inset-left))` : '10px 18px',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <a href="#/" title="Back to start" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '10px 14px' : '6px 12px', border: `1.5px solid ${TH.line}`, borderRadius: 8, background: TH.card, fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', textDecoration: 'none', color: TH.ink }}>← Back</a>
-        <a href="#/methodology" title="How the verdicts are made" style={{ padding: compact ? '10px 8px' : '6px 8px', fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', textDecoration: 'none', color: TH.mut }}>How it works</a>
-      </div>
-      <a href="#/" title="Back to start" style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 17, letterSpacing: '-.01em', textDecoration: 'none', color: TH.ink, justifySelf: compact ? 'end' : undefined }}>
-        <Wordmark />
-      </a>
-      <div role="status" style={{ justifySelf: compact ? 'start' : 'end', gridColumn: compact ? '1 / -1' : undefined, maxWidth: compact ? undefined : 320, fontSize: 11.5, color: error ? CL.r : TH.mut, lineHeight: 1.35, textAlign: compact ? 'left' : 'right' }}>{status}</div>
-    </div>
-  );
+  const canvasH = Math.round(Math.min(vh * 0.66, Math.max(340, gH * Math.min(1.3, Math.max(0.18, (vw - 36) / gW)) + 96)));
+  // F6: the carousel opens on the claim found for the reader's question, else on the first claim
+  const curId = cur ?? (tree.claims.find((c) => c.claim!.focus) ?? tree.claims[0])?.id ?? null;
 
-  const legend = <Legend compact={compact} />;
+  const legend = <Legend compact={compact} narrow={narrow} />;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', ...(compact ? { minHeight: '100dvh' } : { height: '100dvh' }), background: TH.bg, color: TH.ink, fontFamily: TH.font, fontSize: 14 }}>
-      <div ref={top} style={{ flex: 'none', display: 'flow-root' }}>
-        {header}
-        <TrustBar ctx={ctx} ready={done} onToggle={() => fitSoon(80)} />
+      <div style={{ flex: 'none' }}>
+        <ResultHeader ctx={ctx} ready={done} status={status} error={!!error} onToggle={() => fitSoon(80)} />
       </div>
 
-      <div style={{ display: 'flex', borderTop: `1px solid ${TH.line}`, ...(compact ? { flex: 'none', height: canvasH } : { flex: 1, minHeight: 480 }) }}>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <Canvas ref={canvas} ctx={ctx} sel={sel} focus={focus} dd={dd} setDd={setDd} classify={classify} pick={pick} clearFocus={clearFocus} />
-          {!compact && legend}
-        </div>
-        {!compact && (
-          <div style={{ width: sn ? '50%' : '0px', flex: 'none', overflow: 'hidden', borderLeft: `1px solid ${TH.line}`, background: TH.bar, transition: 'width .45s cubic-bezier(.2,.7,.2,1)' }}>
-            {sn && <Panel ctx={ctx} n={sn} pick={pick} close={closeSel} />}
+      {narrow ? (
+        <ClaimView ctx={ctx} cur={curId} setCur={setCur} pick={pick} dd={dd} setDd={setDd} classify={classify} />
+      ) : (
+        <div style={{ display: 'flex', ...(compact ? { flex: 'none', height: canvasH } : { flex: 1, minHeight: 360 }) }}>
+          {/* the dotted canvas runs on under the header's rounded corners */}
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', marginTop: compact ? -28 : -32 }}>
+            <Canvas ref={canvas} ctx={ctx} sel={sel} focus={focus} dd={dd} setDd={setDd} classify={classify} pick={pick} clearFocus={clearFocus} />
+            {!compact && legend}
           </div>
-        )}
-      </div>
+          {!compact && (
+            <div style={{ width: sn ? '50%' : '0px', flex: 'none', overflow: 'hidden', borderLeft: `1px solid ${TH.line}`, background: TH.bar, transition: 'width .45s cubic-bezier(.2,.7,.2,1)' }}>
+              {sn && <Panel ctx={ctx} n={sn} pick={pick} close={closeSel} />}
+            </div>
+          )}
+        </div>
+      )}
       {compact && legend}
 
       {compact && sn && (
@@ -266,7 +247,7 @@ export default function App({ initial }: { initial: { url?: string; demo?: strin
   );
 }
 
-function Legend({ compact }: { compact: boolean }) {
+function Legend({ compact, narrow }: { compact: boolean; narrow: boolean }) {
   const colors = [
     { c: CLAIM_V.supported.c, t: 'supported' },
     { c: CLAIM_V.distorted.c, t: 'distorted' },
@@ -278,17 +259,27 @@ function Legend({ compact }: { compact: boolean }) {
   const item = { display: 'flex', alignItems: 'center', gap: 6 } as const;
   if (compact) {
     return (
-      <details style={{ flex: 'none', borderTop: `1px solid ${TH.line}`, background: TH.bar, fontSize: 12, color: TH.mut }}>
-        <summary style={{ cursor: 'pointer', padding: '14px 14px', fontWeight: 600, fontSize: 13, color: TH.ink, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          Legend and help <span aria-hidden>▾</span>
+      // opening grows the panel below the screen edge: scroll it into view, or the toggle looks dead
+      <details
+        className="st-legend"
+        onToggle={(e) => { const d = e.currentTarget; if (d.open) setTimeout(() => d.scrollIntoView({ block: 'end', behavior: 'smooth' }), 30); }}
+        style={{ flex: 'none', borderTop: `1px solid ${TH.line}`, background: TH.bar, fontSize: 12, color: TH.mut }}
+      >
+        <summary style={{ cursor: 'pointer', padding: '14px 18px max(14px, env(safe-area-inset-bottom))', fontWeight: 600, fontSize: 18, color: TH.ink, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          Legend and help
+          <span aria-hidden style={{ width: 44, height: 44, borderRadius: 12, background: TH.line, display: 'grid', placeItems: 'center' }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={TH.ink} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+          </span>
         </summary>
-        <div style={{ padding: '0 14px max(18px, env(safe-area-inset-bottom))', display: 'grid', gap: 9, lineHeight: 1.4 }}>
+        <div style={{ padding: '0 18px max(18px, env(safe-area-inset-bottom))', display: 'grid', gap: 9, lineHeight: 1.4 }}>
           <div style={{ fontWeight: 600, color: TH.ink }}>Color</div>
           {colors.map((l) => <span key={l.t} style={item}>{dot(l.c)}{l.t}</span>)}
           <div style={{ fontWeight: 600, color: TH.ink, marginTop: 4 }}>Line weight</div>
           <span style={item}><span style={{ flex: 'none', width: 26, height: 2, background: TH.mut, borderRadius: 2 }} />cited</span>
           <span style={item}><span style={{ flex: 'none', width: 26, height: 8, background: TH.mut, borderRadius: 3 }} />evidence for the verdict</span>
-          <div style={{ marginTop: 4 }}>Tap a claim to show only its sources. The label on a line is the verdict for that claim-source pair; tap it to classify. Drag to move, pinch to zoom.{api.mock ? ' Mock data, fictional domains.' : ''}</div>
+          <div style={{ marginTop: 4 }}>{narrow
+            ? 'Swipe the claim card or use the arrows to switch claims; the dots show each claim’s verdict. Tap a card for details. The label on a source card is the verdict for that claim-source pair; tap it to classify.'
+            : 'Tap a claim to show only its sources. The label on a line is the verdict for that claim-source pair; tap it to classify. Drag to move, pinch to zoom.'}{api.mock ? ' Mock data, fictional domains.' : ''}</div>
         </div>
       </details>
     );

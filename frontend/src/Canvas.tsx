@@ -54,10 +54,19 @@ const KIND_SHORT = { link: 'Source', named: 'Named source', telegram: 'Telegram'
 export const TONE: Record<Tone, string> = { good: CL.g, warn: CL.o, bad: CL.r };
 
 /** Card meta line: the Q1 source type replaces the generic "Source" for links; named sources keep their kind. */
-function sourceMeta(s: NonNullable<TNode['source']>): string {
+export function sourceMeta(s: NonNullable<TNode['source']>): string {
   const tw = typeWord(s);
   const head = s.kind === 'link' && tw ? tw : KIND_SHORT[s.kind] + (s.kind === 'named' && tw ? ` · ${tw.toLowerCase()}` : '');
   return head + (s.depth >= 2 ? ` · depth ${s.depth}` : '');
+}
+
+/** Operator cluster caption: "same operator [as the article] · <IDs shared by two or more members>". */
+export function clusterLabel(view: View, k: string): string {
+  const members = view.domains.filter((d) => d.cluster_id === k);
+  const counts = new Map<string, number>();
+  members.forEach((d) => [...d.analytics_ids, ...d.adsense_ids].forEach((i) => counts.set(i, (counts.get(i) ?? 0) + 1)));
+  const shared = [...counts].filter(([, c]) => c > 1).map(([i]) => i);
+  return `same operator${members.some((d) => d.is_article_domain) ? ' as the article' : ''}${shared.length ? ' · ' + shared.join(', ') : ''}`;
 }
 
 export function sourceColor(ctx: Ctx, n: TNode): string {
@@ -341,7 +350,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas({ ctx, sel
               )}
             </div>
             {!stub && badge && (
-              <div style={{ flex: 'none', position: col ? 'absolute' : 'static', top: -14, right: -14, boxShadow: col ? `0 0 0 3px ${TH.card}` : 'none', width: 38, height: 38, borderRadius: '50%', background: tint, color: pfg, display: 'grid', placeItems: 'center', fontFamily: MONO, fontWeight: 700, fontSize: root ? 12 : 14, transition: 'background .4s' }}>{badge}</div>
+              <div style={{ flex: 'none', position: col || cm ? 'absolute' : 'static', top: cm ? -18 : -14, right: cm ? -18 : -14, boxShadow: col ? `0 0 0 3px ${TH.card}` : 'none', width: cm ? 44 : 38, height: cm ? 44 : 38, borderRadius: '50%', background: cm && cl ? c : tint, color: cm && cl ? '#fff' : pfg, display: 'grid', placeItems: 'center', fontFamily: MONO, fontWeight: 700, fontSize: root ? 12 : cm ? 18 : 14, transition: 'background .4s' }}>{badge}</div>
             )}
           </>
         ) : (
@@ -424,11 +433,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas({ ctx, sel
   const boxes = clusterIds.flatMap((k) => {
     const ns = tree.nodes.filter((n) => domOf(n)?.cluster_id === k && ctx.vis(n) && inF(n));
     if (!ns.length) return [];
-    const members = ctx.view.domains.filter((d) => d.cluster_id === k);
-    const counts = new Map<string, number>();
-    members.forEach((d) => [...d.analytics_ids, ...d.adsense_ids].forEach((i) => counts.set(i, (counts.get(i) ?? 0) + 1)));
-    const shared = [...counts].filter(([, c]) => c > 1).map(([i]) => i);
-    const text = `same operator${members.some((d) => d.is_article_domain) ? ' as the article' : ''}${shared.length ? ' · ' + shared.join(', ') : ''}`;
+    const text = clusterLabel(ctx.view, k);
     if (narrow) {   // the outline does not keep cluster members together: one box per card, the label on the first
       return ns.map((n, i) => { const b = boxOf(n), P = 7; return { k: `${k}-${n.id}`, x0: b[0] - P, y0: b[1] - P, w: b[2] - b[0] + 2 * P, h: b[3] - b[1] + 2 * P, text: i === 0 ? text : '' }; });
     }
@@ -513,7 +518,7 @@ function Btn({ onClick, children, label, big }: { onClick: () => void; children:
 
 export const cap: CSSProperties = { fontSize: 11, letterSpacing: '.07em', textTransform: 'uppercase', color: TH.mut, fontWeight: 600 };
 
-function EdgeCard({ ctx, e, c, up, compact, close, classify, pick }: { ctx: Ctx; e: TEdge; c: string; up: boolean; compact: boolean; close: () => void; classify: (e: TEdge, v: ClaimVerdict) => void; pick: (n: TNode) => void }) {
+export function EdgeCard({ ctx, e, c, up, compact, close, classify, pick }: { ctx: Ctx; e: TEdge; c: string; up: boolean; compact: boolean; close: () => void; classify: (e: TEdge, v: ClaimVerdict) => void; pick: (n: TNode) => void }) {
   const claim = e.claim;
   const ev = e.evidence && claim?.evidence ? claim.evidence : null;
   const cur = ctx.edgeVerdict(e);

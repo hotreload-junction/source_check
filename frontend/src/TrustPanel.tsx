@@ -9,6 +9,7 @@ const GRADIENT = `linear-gradient(90deg, ${CL.r}, ${CL.y} 50%, ${CL.g})`;
 const SKELETON: CSSProperties = { background: `linear-gradient(90deg, ${TH.ink}14 0%, ${TH.ink}2b 50%, ${TH.ink}14 100%)`, backgroundSize: '400px 100%', animation: 'stShimmer 1.3s linear infinite' };
 
 
+const DARK_SKELETON: CSSProperties = { background: 'linear-gradient(90deg, #ffffff14 0%, #ffffff2b 50%, #ffffff14 100%)', backgroundSize: '400px 100%', animation: 'stShimmer 1.3s linear infinite' };
 const hex = (a: number) => Math.round(a * 255).toString(16).padStart(2, '0');
 const WORD = (s: number) => (s >= 0.67 ? 'strong' : s >= 0.34 ? 'moderate' : 'weak');
 
@@ -50,7 +51,7 @@ function CellBox({ c, name, icon, cell }: { c: string; name: string; icon: React
 }
 
 /** Top bar: one big Propaganda <-> Objective slider; click opens a two-column table of what speaks for objectivity / propaganda per criterion. */
-export function TrustBar({ ctx, ready, onToggle }: { ctx: Ctx; ready: boolean; onToggle?: () => void }) {
+export function TrustBar({ ctx, ready, onToggle, dark = false }: { ctx: Ctx; ready: boolean; onToggle?: () => void; dark?: boolean }) {
   const [open, setOpen] = useState(false);
   const compact = useCompact();
   const calc = ready && !!ctx.view.verdict && !!ctx.view.signals;
@@ -59,7 +60,7 @@ export function TrustBar({ ctx, ready, onToggle }: { ctx: Ctx; ready: boolean; o
   const none = pos == null;
   const toggle = () => { if (calc) { setOpen((o) => !o); onToggle?.(); } };
   return (
-    <div style={{ margin: compact ? '0 14px 10px' : '0 18px 12px', flex: 'none' }}>
+    <div style={{ margin: dark ? 0 : compact ? '0 14px 10px' : '0 18px 12px', flex: 'none' }}>
       <div
         role="button"
         tabIndex={calc ? 0 : -1}
@@ -68,30 +69,41 @@ export function TrustBar({ ctx, ready, onToggle }: { ctx: Ctx; ready: boolean; o
         title={calc ? 'Show what speaks for objectivity and what for propaganda' : undefined}
         onClick={toggle}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}
-        style={{ ...card, display: 'flex', flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: compact ? 8 : 14, padding: compact ? '10px 14px 12px' : '12px 16px', cursor: calc ? 'pointer' : 'default', boxShadow: TH.sh, scale: 'none' /* opt out of the global hover scale: a full-width bar would overflow */ }}
+        style={dark ? { display: 'flex', flexDirection: 'column', gap: 12, cursor: calc ? 'pointer' : 'default', outline: 'none', scale: 'none' } : { ...card, display: 'flex', flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: compact ? 8 : 14, padding: compact ? '10px 14px 12px' : '12px 16px', cursor: calc ? 'pointer' : 'default', boxShadow: TH.sh, scale: 'none' /* opt out of the global hover scale: a full-width bar would overflow */ }}
       >
-        {compact && (
+        {dark && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: compact ? 16 : 17 }}>
+            <span style={{ color: '#ec5a66' }}>Propaganda</span>
+            <svg aria-label={calc ? (open ? 'Hide reasons' : 'Show reasons') : undefined} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c9c9d1" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: calc ? 1 : 0, transform: `rotate(${open ? 180 : 0}deg)`, transition: 'transform .2s' }}><path d="m6 9 6 6 6-6" /></svg>
+            <span style={{ color: '#4cc68a' }}>Objective</span>
+          </div>
+        )}
+        {compact && !dark && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontWeight: 700, fontSize: 12.5 }}>
             <span style={{ color: CL.r }}>Propaganda</span>
             <span style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 500, color: TH.mut, whiteSpace: 'nowrap' }}>{calc ? (open ? 'Hide ▴' : 'Why? ▾') : ''}</span>
             <span style={{ color: CL.g }}>Objective</span>
           </div>
         )}
-        {!compact && <span style={{ fontWeight: 700, fontSize: 13, color: CL.r }}>Propaganda</span>}
-        <div style={{ flex: 1, minWidth: 0, padding: compact ? '0 12px' : 0 }}>
-          <div style={{ position: 'relative', height: 16, borderRadius: 99, background: none ? TH.line : GRADIENT, ...(calc ? {} : SKELETON) }}>
-            {!none && (
+        {!compact && !dark && <span style={{ fontWeight: 700, fontSize: 13, color: CL.r }}>Propaganda</span>}
+        <div style={{ flex: 1, minWidth: 0, padding: compact && !dark ? '0 12px' : 0 }}>
+          <div style={{ position: 'relative', height: dark ? 14 : 16, borderRadius: 99, background: none ? (dark ? '#2a2a31' : TH.line) : GRADIENT, ...(calc ? {} : dark ? DARK_SKELETON : SKELETON) }}>
+            {!none && (dark ? (
+              <div style={{ position: 'absolute', left: `${pos! * 100}%`, top: '50%', width: 32, height: 32, marginLeft: -16, marginTop: -16, borderRadius: '50%', background: '#fff', boxShadow: '0 2px 8px #0008', transition: 'left .5s' }} />
+            ) : (
               <div style={{ position: 'absolute', left: `${pos! * 100}%`, top: '50%', width: 28, height: 28, marginLeft: -14, marginTop: -14, boxSizing: 'border-box', borderRadius: '50%', background: TH.card, border: `4px solid ${TH.ink}`, boxShadow: '0 1px 5px #0004', transition: 'left .5s' }} />
-            )}
+            ))}
           </div>
-          {calc && none && <div style={{ marginTop: 5, textAlign: 'center', fontSize: 11.5, color: TH.mut }}>Insufficient evidence: the article has no position on the scale</div>}
+          {calc && none && <div style={{ marginTop: 5, textAlign: 'center', fontSize: 11.5, color: dark ? '#9a9aa3' : TH.mut }}>Insufficient evidence: the article has no position on the scale</div>}
         </div>
-        {!compact && <span style={{ fontWeight: 700, fontSize: 13, color: CL.g }}>Objective</span>}
-        {!compact && <span style={{ fontFamily: MONO, fontSize: 11.5, color: TH.mut, whiteSpace: 'nowrap', minWidth: 62, textAlign: 'right' }}>{calc ? (open ? 'Hide ▴' : 'Why? ▾') : ''}</span>}
+        {!compact && !dark && <span style={{ fontWeight: 700, fontSize: 13, color: CL.g }}>Objective</span>}
+        {!compact && !dark && <span style={{ fontFamily: MONO, fontSize: 11.5, color: TH.mut, whiteSpace: 'nowrap', minWidth: 62, textAlign: 'right' }}>{calc ? (open ? 'Hide ▴' : 'Why? ▾') : ''}</span>}
       </div>
 
       {open && rows && (
-        <div style={{ ...card, marginTop: 8, boxShadow: TH.sh, padding: 0, overflow: 'hidden' }}>
+        <div style={{
+          ...card, marginTop: dark ? 22 : 8, boxShadow: TH.sh, padding: 0, overflow: 'hidden', color: TH.ink,
+        }}>
           {compact ? (
             <div>
               {rows.map((r, i) => (

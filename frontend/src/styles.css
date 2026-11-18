@@ -22,6 +22,7 @@ button:disabled:hover { scale: 1; }
 .st-strip { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .st-strip::-webkit-scrollbar { display: none; }
 details > summary { list-style: none; }
+.st-legend[open] > summary svg { transform: rotate(180deg); }
 details > summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
