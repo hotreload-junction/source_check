@@ -31,7 +31,7 @@ export const TYPE_WORD: Record<SourceType, string> = { official: 'official', aca
 const typeOf = (s: Source): SourceType => s.source_type ?? (s.kind === 'telegram' || s.kind === 'social' ? 'social' : 'unknown');
 
 /** 0..1 standing of one origin source; null = nothing known about it (never guessed). */
-function rate(s: Source, d: Domain | undefined): number | null {
+export function rate(s: Source, d: Domain | undefined): number | null {
   if (d?.known_network) return 0;
   const r = rspVerdict(d?.wikipedia_rsp ?? []);
   if (r === 'deprecated') return 0;

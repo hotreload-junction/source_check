@@ -2,7 +2,7 @@
 // they never change a claim or article verdict (DECISIONS "SOURCE QUALITY"). Every label restates a backend
 // fact; nothing here is guessed. Missing data = no label.
 
-import { rspVerdict, TYPE_WORD, type RspVerdict } from './trust';
+import { rate, rspVerdict, TYPE_WORD, type RspVerdict } from './trust';
 import type { Domain, RspEntry, Source } from './types';
 
 export type Tone = 'good' | 'warn' | 'bad';
@@ -47,6 +47,30 @@ export function reregisteredYears(d: Domain | undefined): number | null {
 export function archiveText(d: Domain | undefined): string | null {
   if (d?.first_archived_at) return `First captured ${d.first_archived_at}`;
   return d?.reputation_notes?.some((x) => x.startsWith('Never captured')) ? 'Never captured by the Wayback Machine' : null;
+}
+
+export type TrustLevel = 'good' | 'mixed' | 'bad' | 'unknown';
+export const TRUST: Record<TrustLevel, { sym: string; label: string }> = {
+  good: { sym: '✓', label: 'Credible' }, mixed: { sym: '~', label: 'Mixed' }, bad: { sym: '✕', label: 'Not credible' }, unknown: { sym: '?', label: 'Not checkable' },
+};
+
+/** One sign per source (✓ ~ ✕) from facts we already hold: type, Wikipedia list, network list, infrastructure flag,
+ *  re-registration. Context for the reader only, never part of a claim or article verdict. Unknown = "~", never a guess. */
+export function sourceTrust(s: Source, d: Domain | undefined, flagged: boolean): { level: TrustLevel; reasons: string[] } {
+  const r = rate(s, d);
+  const yrs = reregisteredYears(d);
+  const rows = d?.wikipedia_rsp ?? [];
+  const reasons: string[] = [];
+  if (d?.known_network) reasons.push(`On a published influence-network list (${d.known_network}).`);
+  if (rows.length) reasons.push(`Wikipedia Perennial Sources: ${rspLines(rows).join('; ')}.`);
+  if (flagged) reasons.push('Flagged by an infrastructure signal (young domain, shared operator or network list).');
+  if (yrs != null) reasons.push(`Domain re-registered: archived pages predate the current registration by ${yrs}+ year(s).`);
+  const tw = typeWord(s);
+  if (tw) reasons.push(`Source type: ${tw.toLowerCase()}.`);
+  const unknown = !reasons.length; // no type, list entry or warning sign: nothing to rate (neutral, like a not-checkable claim)
+  if (unknown) reasons.push('Nothing known about this source: no type, list entry or warning sign. Neutral, never counts against the article.');
+  const level: TrustLevel = flagged || (r != null && r < 0.3) ? 'bad' : r != null && r >= 0.7 && yrs == null ? 'good' : unknown ? 'unknown' : 'mixed';
+  return { level, reasons };
 }
 
 /** Labels shown on a source card (at most two: reputation list, re-registration). */

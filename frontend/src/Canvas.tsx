@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RME, type PointerEvent as RPE, type ReactNode } from 'react';
 import { Logo } from './Logo';
-import { cardLabels, typeWord, type Tone } from './labels';
+import { cardLabels, sourceTrust, TRUST, typeWord, type Tone, type TrustLevel } from './labels';
 import { useCompact, useNarrow } from './responsive';
 import { CL, CLAIM_ORDER, CLAIM_V, GLY, MONO, TH, pal, srcName } from './theme';
 import { plain } from './text';
@@ -52,6 +52,13 @@ const shimmer: CSSProperties = { background: skg, backgroundSize: '400px 100%', 
 const stop = (ev: { stopPropagation: () => void }) => ev.stopPropagation();
 const KIND_SHORT = { link: 'Source', named: 'Named source', telegram: 'Telegram', social: 'Social media', self: 'Self-citation' } as const;
 export const TONE: Record<Tone, string> = { good: CL.g, warn: CL.o, bad: CL.r };
+export const TRUST_C: Record<TrustLevel, string> = { good: CL.g, mixed: CL.y, bad: CL.r, unknown: CL.p };
+
+/** The ✓ ~ ✕ credibility sign of a source node (null for claims, stubs, the document). */
+export function trustOf(ctx: Ctx, n: TNode) {
+  const s = n.source;
+  return n.kind === 'source' && s ? sourceTrust(s, ctx.view.domains.find((d) => d.domain === s.domain), ctx.flagged.has(n.id)) : null;
+}
 
 /** Card meta line: the Q1 source type replaces the generic "Source" for links; named sources keep their kind. */
 export function sourceMeta(s: NonNullable<TNode['source']>): string {
@@ -71,9 +78,8 @@ export function clusterLabel(view: View, k: string): string {
 
 export function sourceColor(ctx: Ctx, n: TNode): string {
   if (n.kind === 'nosrc') return CL.r;
-  if (!n.source) return NEUTRAL;
-  if (ctx.flagged.has(n.id)) return CL.o;
-  return n.source.fetch_status === 'ok' ? NEUTRAL : CL.p;
+  const t = trustOf(ctx, n); // same colour as the ✓ ~ ✕ ? sign in the corner
+  return t ? TRUST_C[t.level] : NEUTRAL;
 }
 
 export function edgeLabel(ctx: Ctx, e: TEdge): string {
@@ -300,9 +306,10 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas({ ctx, sel
     const load = !root && !cm && vs && !cl;
     const isSel = sel === n.id || (stub && sel === n.fc);
     let badge = root ? '' : '…';
+    const tr = cl ? trustOf(ctx, n) : null;
     if (cl) {
       if (cm) badge = CLAIM_V[ctx.claimVerdict(n)].sym;
-      else if (n.source) badge = ctx.flagged.has(n.id) ? '!' : n.source.fetch_status !== 'ok' ? '–' : '';
+      else if (tr) badge = TRUST[tr.level].sym;
     }
     const meta = root ? `Document · ${ctx.view.article.domain}` : cm ? `Claim ${n.claimIdx}${n.claim!.focus ? (ctx.view.focus?.kind === 'selection' ? ' · your selection' : ' · your question') : ''}${n.claim!.central === false ? ' · not central' : ''}${ctx.reviewed(n) ? ' · reviewed' : ''}` : stub ? (narrow ? '' : `Claim ${tree.by[n.fc!].claimIdx}`) : sourceMeta(n.source!);
     const labels = src && n.source!.domain ? cardLabels(ctx.view.domains.find((d) => d.domain === n.source!.domain)) : [];
@@ -350,7 +357,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas({ ctx, sel
               )}
             </div>
             {!stub && badge && (
-              <div style={{ flex: 'none', position: col || cm ? 'absolute' : 'static', top: cm ? -18 : -14, right: cm ? -18 : -14, boxShadow: col ? `0 0 0 3px ${TH.card}` : 'none', width: cm ? 44 : 38, height: cm ? 44 : 38, borderRadius: '50%', background: cm && cl ? c : tint, color: cm && cl ? '#fff' : pfg, display: 'grid', placeItems: 'center', fontFamily: MONO, fontWeight: 700, fontSize: root ? 12 : cm ? 18 : 14, transition: 'background .4s' }}>{badge}</div>
+              <div title={tr ? `${TRUST[tr.level].label} source` : undefined} style={{ flex: 'none', position: col || cm ? 'absolute' : 'static', top: cm ? -18 : -14, right: cm ? -18 : -14, boxShadow: col ? `0 0 0 3px ${TH.card}` : 'none', width: cm ? 44 : 38, height: cm ? 44 : 38, borderRadius: '50%', background: tr ? TRUST_C[tr.level] : cm && cl ? c : tint, color: tr || (cm && cl) ? '#fff' : pfg, display: 'grid', placeItems: 'center', fontFamily: MONO, fontWeight: 700, fontSize: root ? 12 : cm ? 18 : 14, transition: 'background .4s' }}>{badge}</div>
             )}
           </>
         ) : (

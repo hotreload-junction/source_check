@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { clusterLabel, EdgeCard, edgeColor, edgeLabel, sourceColor, sourceMeta, TONE, type Ctx } from './Canvas';
-import { cardLabels } from './labels';
+import { clusterLabel, EdgeCard, edgeColor, edgeLabel, sourceColor, sourceMeta, TONE, TRUST_C, trustOf, type Ctx } from './Canvas';
+import { cardLabels, TRUST } from './labels';
 import { Logo } from './Logo';
 import { CL, CLAIM_V, GLY, MONO, TH, pal, srcName } from './theme';
 import { plain } from './text';
@@ -139,7 +139,7 @@ function Kids({ ctx, n, path, pick, dd, setDd, classify }: { ctx: Ctx; n: TNode;
           <div key={e.id} style={{ position: 'relative', paddingLeft: IND, paddingTop: 10 }}>
             {/* connector: down the trunk from the top of this row, round the elbow into the card; then on to the next row in its colour */}
             <svg aria-hidden width={IND + 4} height={ELBOW - top + 4} style={{ position: 'absolute', left: 0, top, overflow: 'visible', zIndex: 1 }}>
-              <path d={`M${TX} 0 V${ELBOW - top - R} Q${TX} ${ELBOW - top} ${TX + R} ${ELBOW - top} H${IND + 4}`} fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeDasharray={e.type === 'nosrc' || e.extra ? '1 8' : undefined} />
+              <path d={`M${TX} 0 V${ELBOW - top - R} Q${TX} ${ELBOW - top} ${TX + R} ${ELBOW - top} H${IND + 4}`} fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" />
             </svg>
             {!last && <div aria-hidden style={{ position: 'absolute', left: TX - 1.75, top: ELBOW - R, bottom: 0, width: 3.5, borderRadius: 2, background: col(es[k + 1]), zIndex: 1 }} />}
             <Row ctx={ctx} e={e} c={c} pick={pick} dd={dd} setDd={setDd} classify={classify} />
@@ -160,6 +160,7 @@ function Row({ ctx, e, c, pick, dd, setDd, classify }: { ctx: Ctx; e: TEdge; c: 
   const s = n.source;
   const dom = !back && s?.domain ? ctx.view.domains.find((d) => d.domain === s.domain) : undefined;
   const labels = dom ? cardLabels(dom) : [];
+  const tr = cl && !stub ? trustOf(ctx, n) : null;
   const cluster = dom?.cluster_id ? clusterLabel(ctx.view, dom.cluster_id) : null;
   const border = !cl ? CL.p : stub ? CL.r : sourceColor(ctx, n);
   const title = back ? `Cites back to ${n.kind === 'root' || !s ? 'the article' : srcName(s)}` : stub ? 'No source given' : srcName(s!);
@@ -211,9 +212,9 @@ function Row({ ctx, e, c, pick, dd, setDd, classify }: { ctx: Ctx; e: TEdge; c: 
               )}
               {cluster && <div style={{ marginTop: 7, fontFamily: MONO, fontSize: 11, fontWeight: 700, color: CL.o, overflowWrap: 'anywhere' }}>{cluster}</div>}
             </div>
-            {!stub && (ctx.flagged.has(n.id) || s!.fetch_status !== 'ok') && (
-              <div title={ctx.flagged.has(n.id) ? 'Flagged by an infrastructure signal' : 'Page not fetched'} style={{ flex: 'none', width: 32, height: 32, borderRadius: '50%', background: ctx.flagged.has(n.id) ? CL.o : TH.line, color: ctx.flagged.has(n.id) ? '#fff' : TH.ink, display: 'grid', placeItems: 'center', fontFamily: MONO, fontWeight: 700 }}>
-                {ctx.flagged.has(n.id) ? '!' : '–'}
+            {tr && (
+              <div title={`${TRUST[tr.level].label} source`} aria-label={`${TRUST[tr.level].label} source`} style={{ position: 'absolute', top: -16, right: -12, width: 40, height: 40, borderRadius: '50%', background: TRUST_C[tr.level], color: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 2px 8px #0002', fontFamily: MONO, fontWeight: 700, fontSize: 20 }}>
+                {tr.level === 'good' ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg> : TRUST[tr.level].sym}
               </div>
             )}
           </>

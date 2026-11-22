@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { cap, edgeColor, edgeLabel, TONE, type Ctx } from './Canvas';
-import { archiveText, cardLabels, reregisteredYears, rspLines, typeWord } from './labels';
+import { cap, edgeColor, edgeLabel, TONE, TRUST_C, trustOf, type Ctx } from './Canvas';
+import { archiveText, cardLabels, reregisteredYears, rspLines, TRUST, typeWord } from './labels';
 import { Logo } from './Logo';
 import { useCompact } from './responsive';
 import { locate, safeHref, segments, type Mark } from './text';
@@ -85,6 +85,8 @@ export function Panel({ ctx, n, pick, close, compact = false }: { ctx: Ctx; n: T
     ti = srcName(s);
     meta = `${KIND[s.kind]} · ${FETCH[s.fetch_status]}${s.fetched_via ? ' via ' + s.fetched_via.replace('_', '.') : ''}`;
     logo = <Logo domain={s.domain} glyph={GLY[s.kind]} color={pal(srcName(s))} size={lg} />;
+    const tr = trustOf(ctx, n);
+    if (tr) ring = <Ring deg={360} c={TRUST_C[tr.level]} text={TRUST[tr.level].sym} label={TRUST[tr.level].label} />;
   }
 
   return (
@@ -390,8 +392,15 @@ function ReputationBox({ ctx, n }: { ctx: Ctx; n: TNode }) {
   const yrs = reregisteredYears(d);
   const arch = archiveText(d);
   const pending = !ctx.view.done;
+  const tr = trustOf(ctx, n);
   return (
     <div style={box}>
+      {tr && (
+        <Row k="Credibility sign">
+          <Pill c={TRUST_C[tr.level]}>{TRUST[tr.level].sym} {TRUST[tr.level].label}</Pill>
+          {tr.reasons.map((t) => <div key={t} style={{ fontSize: 12.5, marginTop: 4 }}>{t}</div>)}
+        </Row>
+      )}
       <Row k="Source type">
         {tw ?? (s.source_type === undefined ? 'Not classified in this result' : 'Unknown: no rule matched')}
         {s.source_type_reason && <div style={{ fontSize: 12, color: TH.mut, marginTop: 2 }}>{s.source_type_reason}</div>}
