@@ -1,37 +1,94 @@
-# Deployment: live (main) + preview (dev)
+# Deployment: live (main) + preview (dev) on Coolify
 
 ```
-tools/ship    -> dev  --push--> Action: tools/check -> SSH -> deploy.sh preview   https://preview.sourcecheck.tech
-tools/promote -> main --push--> Action: tools/check -> SSH -> deploy.sh live      https://sourcecheck.tech
+tools/ship    -> dev  --push--> Action deploy: tools/check -> Coolify deploy -> smoke test   https://preview.sourcecheck.tech
+tools/promote -> main --push--> Action deploy: tools/check -> Coolify deploy -> smoke test   https://sourcecheck.tech
+                                                              unhealthy -> rollback to the previous commit
 ```
-Agents still never push to `main`; only a human's `tools/promote` moves it, so live changes only on purpose.
+Agents still never push to `main`; only a human moves it, so live changes only on purpose.
 
-## What runs on the VPS (72.61.22.175, Hostinger)
-- `/opt/source-trace/{live,preview}/`: `.env` (secrets, `SITE_HOST`), `releases/<sha>/` (last 4 kept) and `current` -> running release.
-  No git and no repo access on the VPS (the repo is private, deploy keys are disabled): the Action uploads `git archive` of the commit.
-- Two compose projects `source-trace-live` / `source-trace-preview`, own MariaDB volume each, **no host ports**.
-- The VPS's existing **Traefik** (`/docker/traefik`, also serves the Hermes agent) routes by hostname via the labels in
-  `deploy/docker-compose.vps.yml` and issues the Let's Encrypt certificates. Do not run another proxy on 80/443.
-- The standalone `mariadb-hackathon` container (127.0.0.1:3306) is untouched.
-- `deploy/deploy.sh <env> <sha>`: build + up, smoke test inside the stack (`/api/health` with the new version,
-  `/api/health/db`, frontend, `/api/demo` warning until B9), **automatic rollback** to the previous commit on failure
-  (exit 1 -> Action red -> `[ci] NOTE` on the board). Deploys of one env never overlap (flock + Action concurrency).
-- The `deploy.sh` that runs is always the one from the commit being deployed.
-- DNS (Hostinger, domain sourcecheck.tech): `@` and `preview` A -> VPS, `www` CNAME -> `@`. Pre-change snapshot 196964788
-  (the old second A record `2.57.91.91` was only Hostinger's parking page).
+## Resources
 
-## Setup (done once; `deploy/bootstrap.sh` + steps below)
-1. DNS records as above.
-2. VPS user `deploy` (docker group). The Action logs in with its own ed25519 key. API keys live only in
-   `/opt/source-trace/{live,preview}/.env`.
-3. Upload a release and run `deploy/bootstrap.sh` once (`LIVE_HOST=sourcecheck.tech PREVIEW_HOST=preview.sourcecheck.tech`).
-4. GitHub: secrets `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEY`; variables `DEPLOY_HOST`, `DEPLOY_USER`. The workflow does nothing
-   until `DEPLOY_HOST` is set. Optional: GitHub environment `live` with a required reviewer.
-5. Verda: set the environment secret `VERDA_API_KEY` in both GitHub environments (`preview` and `live`), then run
-   Actions → `sync-verda-key` for each target. It updates only that environment's VPS `.env`, force-recreates the
-   backend so the process receives the key, and checks `/api/health`; it does not deploy code.
+Coolify (`https://server.make-my-homework.com`), project **Source Check**, server **hostinger-sourcecheck**
+(Hostinger VPS, 72.61.22.175).
+
+| | live | preview |
+|---|---|---|
+| Coolify environment | `production` | `preview` |
+| Application (Docker Compose) | `sourcecheck-live` `f2hh3icnnojjwbui69mmo4dk` | `sourcecheck-preview` `z1pmcdphc0bjv1837kn9m3o1` |
+| Git branch | `main` | `dev` |
+| Database (standalone MariaDB 11.8) | `sourcecheck-db-live` `s1ptio4lhcjsab7cvsxg2qt5` | `sourcecheck-db-preview` `aadx18gzddhs92qbsukncynh` |
+| Docker network (destination) | `sourcecheck-live` | `sourcecheck-preview` |
+
+- Application settings: GitHub app `sourcecheck-deploy`, base directory `/deploy`, compose file
+  [`/docker-compose.coolify.yml`](../deploy/docker-compose.coolify.yml), **auto deploy off** (the Action deploys),
+  domain on service `web`, port 80.
+- The database is a separate Coolify resource because Coolify cannot back up databases inside a Git-based compose app.
+  Each environment has its own network; only the backend joins it, so preview cannot reach the live database.
+- Coolify's Traefik on the VPS terminates TLS (Let's Encrypt). `web` (Caddy) serves the UI, proxies `/api` and sets
+  the security headers and body limits ([Caddyfile](../deploy/Caddyfile)).
+- DNS: `sourcecheck.tech` is in Cloudflare (proxied) and points to the VPS.
+- Local development is unchanged: [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) with its own database.
+
+## Environment variables (Coolify -> application -> Environment Variables)
+
+| Variable | Value |
+|---|---|
+| `DB_HOST` | UUID of the environment's database (its container name) |
+| `DB_NETWORK` | `sourcecheck-live` / `sourcecheck-preview` |
+| `DB_PASSWORD` | password of the user `citetrace`, from the database resource (secret) |
+| `VERDA_API_KEY`, `CONTEXT_DEV_API_KEY`, `EXA_API_KEY` | secrets |
+| `PUBLIC_BASE_URL` | `https://sourcecheck.tech` / `https://preview.sourcecheck.tech` |
+| `CLAIM_DEADLINE_S` | `90` |
+| optional | `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_ROUTER_BASE_URL`, `AI_ROUTER_API_KEY` |
+
+A setting reaches the backend only if [the compose file](../deploy/docker-compose.coolify.yml) lists it: to use another
+one from `.env.example`, add it there too. Do not pin `PROMPT_VERSION` or `MAX_DEPTH` (the defaults in
+`backend/app/config.py` are the truth). Preview and live share API keys unless set differently: mind the rate limits.
+
+## CI setup (GitHub repo -> Settings -> Secrets and variables -> Actions)
+
+| Name | Kind | Value |
+|---|---|---|
+| `COOLIFY_TOKEN` | secret | Coolify API token, abilities `read`, `write`, `deploy`, limited to the project Source Check |
+| `COOLIFY_URL` | variable | `https://server.make-my-homework.com` (unset = the workflow is skipped) |
+| `COOLIFY_APP_UUID_LIVE` | variable | application UUID, see above |
+| `COOLIFY_APP_UUID_PREVIEW` | variable | application UUID, see above |
+
+## How a deployment works ([`deploy/coolify-deploy.sh`](../deploy/coolify-deploy.sh))
+
+1. Remember the commit the site serves now.
+2. Pin the new commit on the application (`git_commit_sha`), trigger the deployment, wait for it.
+3. Smoke test the public site: `/api/health` reports the new commit, `/api/health/db` is ok, `/` and `/api/demo` answer.
+4. On failure: pin the previous commit again and redeploy it if the site no longer serves it. The run is red and posts
+   a `[ci] NOTE` on the board.
+
+The application stays pinned to the last verified commit, so **Deploy** in the Coolify UI redeploys that commit.
+Limits:
+- A rollback rebuilds the previous commit (build cache makes this quick). Compose apps have no rolling updates, so every
+  deployment has a short interruption.
+- A rollback does not undo database changes. `create_all` never alters existing tables.
+- Rollback drill: Actions -> deploy -> Run workflow on `dev` with **simulate_failure** (the run ends red on purpose).
+
+## Backups
+
+| Database | Schedule (UTC) | Kept on the server |
+|---|---|---|
+| live | daily 02:15 | 14 |
+| preview | daily 02:45 | 7 |
+
+- Files: `/data/coolify/backups/databases/root-team-0/<database>/` on the VPS (plain SQL dumps).
+- **Not yet off-site.** Backups on the same disk do not protect against losing the server. To add: an S3 storage in
+  Coolify (S3 Storages), then enable S3 on both backup schedules.
+- Restore: database resource -> Backups -> **Import backup** (server path or storage). This overwrites tables: stop the
+  application first and take a fresh backup. Test restores into a throwaway database now and then.
+- `mariadb-dump` rounds `FLOAT` to 6 significant digits, so a restore changes `claim_verdicts.fuzzy_score` in the 4th
+  decimal at most. The exact value is also in `analyses.result`.
 
 ## Operations
-- Manual deploy: `re-run the workflow (Actions -> deploy -> Run workflow), or on the VPS `/opt/source-trace/preview/releases/<sha>/deploy/deploy.sh preview <sha>` to redeploy an uploaded release`.
-- Schema changed (create_all never alters tables, e.g. B8's `source_url`): `RESET_DB=1 .../releases/<sha>/deploy/deploy.sh preview <sha>` (preview only).
-- Preview and live share the same API keys unless the `.env` files differ: mind the rate limits (Context.dev 10 req/min).
+
+- Redeploy / deploy by hand: Actions -> deploy -> Run workflow (branch `main` or `dev`).
+- Change a secret: edit it in Coolify, then **Deploy** the application.
+- Schema changed on preview: stop `sourcecheck-preview`, drop and recreate the tables (or the database `citetrace`) in
+  the terminal of `sourcecheck-db-preview`, deploy again. Never do this on live.
+- Logs and container terminals: in the Coolify UI.
