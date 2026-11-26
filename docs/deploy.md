@@ -42,9 +42,11 @@ Coolify (`https://server.make-my-homework.com`), project **Source Check**, serve
 | `CLAIM_DEADLINE_S` | `90` |
 | optional | `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_ROUTER_BASE_URL`, `AI_ROUTER_API_KEY` |
 
-A setting reaches the backend only if [the compose file](../deploy/docker-compose.coolify.yml) lists it: to use another
-one from `.env.example`, add it there too. Do not pin `PROMPT_VERSION` or `MAX_DEPTH` (the defaults in
-`backend/app/config.py` are the truth). Preview and live share API keys unless set differently: mind the rate limits.
+Coolify hands all variables to every service, so another setting from `.env.example` reaches the backend as soon as it
+is added in Coolify. A new **secret** must also be blanked for `web` in
+[the compose file](../deploy/docker-compose.coolify.yml). Do not create a `SOURCE_COMMIT` variable (Coolify sets it).
+Do not pin `PROMPT_VERSION` or `MAX_DEPTH` (the defaults in `backend/app/config.py` are the truth). Preview and live
+share API keys unless set differently: mind the rate limits.
 
 ## CI setup (GitHub repo -> Settings -> Secrets and variables -> Actions)
 

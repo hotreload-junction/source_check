@@ -6,16 +6,18 @@
 #
 # No `ports:`: Coolify's Traefik reaches `web` over the stack network and terminates TLS.
 # Variables are set per environment in Coolify. ${VAR:?} = the deployment fails until it has a value.
+# Coolify rewrites this file before running it: it adds the stack network and `env_file: .env` (all variables, plus
+# the built-in SOURCE_COMMIT = commit being deployed) to EVERY service, and drops service networks written as a mapping.
 services:
   backend:
     build:
       context: ../backend
     restart: unless-stopped
+    # GET /api/health reports GIT_SHA, which the CI smoke test checks. It is taken from SOURCE_COMMIT when the
+    # container starts: naming that variable in an interpolated field would create an empty one that hides the real one.
+    command: ["sh", "-c", 'GIT_SHA="$${SOURCE_COMMIT:-dev}" exec uvicorn app.main:app --host 0.0.0.0 --port 8000']
     environment:
       DATABASE_URL: mysql+pymysql://citetrace:${DB_PASSWORD:?}@${DB_HOST:?}:3306/citetrace
-      # Coolify sets SOURCE_COMMIT to the commit it deploys; GET /api/health reports it and the CI smoke test checks it.
-      # Set at runtime (not as a build arg) so a new commit does not invalidate the build cache.
-      GIT_SHA: ${SOURCE_COMMIT:-dev}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?}
       VERDA_API_KEY: ${VERDA_API_KEY:?}
       CONTEXT_DEV_API_KEY: ${CONTEXT_DEV_API_KEY:?}
@@ -26,9 +28,9 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_ROUTER_BASE_URL: ${AI_ROUTER_BASE_URL:-}
       AI_ROUTER_API_KEY: ${AI_ROUTER_API_KEY:-}
-    networks:
-      default:
-      database:
+    networks: # list form, see above
+      - default
+      - database
     expose:
       - "8000"
 
@@ -39,6 +41,13 @@ services:
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ":80" # plain HTTP inside the docker network, TLS is the proxy's job
+      # the public-facing proxy needs no secrets: blank what Coolify's env_file would hand it
+      DB_PASSWORD: ""
+      VERDA_API_KEY: ""
+      CONTEXT_DEV_API_KEY: ""
+      EXA_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      AI_ROUTER_API_KEY: ""
     depends_on:
       backend:
         condition: service_healthy
