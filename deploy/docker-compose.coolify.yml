@@ -41,13 +41,14 @@ services:
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ":80" # plain HTTP inside the docker network, TLS is the proxy's job
-      # the public-facing proxy needs no secrets: blank what Coolify's env_file would hand it
-      DB_PASSWORD: ""
-      VERDA_API_KEY: ""
-      CONTEXT_DEV_API_KEY: ""
-      EXA_API_KEY: ""
-      ANTHROPIC_API_KEY: ""
-      AI_ROUTER_API_KEY: ""
+      # the public-facing proxy needs no secrets: overwrite what Coolify's env_file would hand it.
+      # A placeholder, not "": Coolify fills empty values with the real ones.
+      DB_PASSWORD: not-for-web
+      VERDA_API_KEY: not-for-web
+      CONTEXT_DEV_API_KEY: not-for-web
+      EXA_API_KEY: not-for-web
+      ANTHROPIC_API_KEY: not-for-web
+      AI_ROUTER_API_KEY: not-for-web
     depends_on:
       backend:
         condition: service_healthy

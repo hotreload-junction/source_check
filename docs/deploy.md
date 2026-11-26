@@ -43,7 +43,7 @@ Coolify (`https://server.make-my-homework.com`), project **Source Check**, serve
 | optional | `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_ROUTER_BASE_URL`, `AI_ROUTER_API_KEY` |
 
 Coolify hands all variables to every service, so another setting from `.env.example` reaches the backend as soon as it
-is added in Coolify. A new **secret** must also be blanked for `web` in
+is added in Coolify. A new **secret** must also be overwritten for `web` in
 [the compose file](../deploy/docker-compose.coolify.yml). Do not create a `SOURCE_COMMIT` variable (Coolify sets it).
 Do not pin `PROMPT_VERSION` or `MAX_DEPTH` (the defaults in `backend/app/config.py` are the truth). Preview and live
 share API keys unless set differently: mind the rate limits.
