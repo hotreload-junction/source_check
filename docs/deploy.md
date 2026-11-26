@@ -31,6 +31,8 @@ Coolify (`https://server.make-my-homework.com`), project **Source Check**, serve
 - Coolify's Traefik on the VPS terminates TLS (Let's Encrypt). `web` (Caddy) serves the UI, proxies `/api` and sets
   the security headers and body limits ([Caddyfile](../deploy/Caddyfile)).
 - DNS: `sourcecheck.tech` is in Cloudflare (proxied) and points to the VPS.
+- Server: SSH accepts keys only (`/etc/ssh/sshd_config.d/00-key-only.conf`). The Coolify proxy publishes only 80 and
+  443: the default `8080` mapping was removed from its configuration, keep it that way (Docker bypasses ufw).
 - Local development is unchanged: [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) with its own database.
 
 ## Environment variables (Coolify -> application -> Environment Variables)
