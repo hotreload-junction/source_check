@@ -1,27 +1,35 @@
 name: deploy
-# push to dev  -> preview environment (VPS dir /opt/source-trace/preview)
-# push to main -> live environment    (branch main, VPS dir /opt/source-trace/live; main only moves via humans' tools/promote)
-# Skipped until the repo variable DEPLOY_HOST is set (see docs/deploy.md), so it never turns dev red before setup.
+# push to dev  -> preview  https://preview.sourcecheck.tech
+# push to main -> live     https://sourcecheck.tech   (main only moves via humans)
+# tools/check, then deploy/coolify-deploy.sh: pin the commit in Coolify, deploy, smoke test, roll back on failure.
+# Coolify's own auto-deploy is off, so nothing ships without passing the checks. Setup: docs/deploy.md.
+# Skipped until the repo variable COOLIFY_URL is set, so it never turns dev red before setup.
 on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Rollback drill (treat the new release as unhealthy)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   check:
-    if: ${{ vars.DEPLOY_HOST != '' }}
+    if: ${{ vars.COOLIFY_URL != '' && (github.ref_name == 'main' || github.ref_name == 'dev') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: tools/check
@@ -29,34 +37,31 @@ jobs:
   deploy:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    environment: ${{ github.ref_name == 'main' && 'live' || 'preview' }}   # GitHub environments: add required reviewers to live if wanted
+    timeout-minutes: 45   # build + smoke test, and the same again for a rollback
+    permissions:
+      contents: read
+      issues: write   # the board note on failure
+    environment:
+      name: ${{ github.ref_name == 'main' && 'live' || 'preview' }}
+      url: ${{ github.ref_name == 'main' && 'https://sourcecheck.tech' || 'https://preview.sourcecheck.tech' }}
     concurrency:
       group: deploy-${{ github.ref_name }}
       cancel-in-progress: false   # never kill a running deploy half-way; the next one queues
     env:
       TARGET: ${{ github.ref_name == 'main' && 'live' || 'preview' }}
-      SHA: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
-      - name: SSH setup
-        env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          HOSTKEY: ${{ secrets.DEPLOY_HOST_KEY }}   # one known_hosts line: ssh-keyscan -t ed25519 <host> (checked by a human)
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$HOSTKEY" > ~/.ssh/known_hosts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Deploy ${{ env.TARGET }} @ ${{ github.sha }}
         env:
-          HOST: ${{ vars.DEPLOY_HOST }}
-          USER_: ${{ vars.DEPLOY_USER || 'deploy' }}
-          ROOT: ${{ vars.DEPLOY_ROOT || '/opt/source-trace' }}
-        run: |
-          # The VPS needs no repo access: upload this exact commit as a release, then run its deploy.sh.
-          # deploy.sh does the rest (build, smoke test, rollback to the previous release).
-          git archive --format=tar.gz "$SHA" | ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            "$USER_@$HOST" "set -e; d='$ROOT/$TARGET/releases/$SHA'; rm -rf \"\$d\"; mkdir -p \"\$d\"; tar -xz -C \"\$d\"; \"\$d/deploy/deploy.sh\" $TARGET $SHA"
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          APP_UUID: ${{ github.ref_name == 'main' && vars.COOLIFY_APP_UUID_LIVE || vars.COOLIFY_APP_UUID_PREVIEW }}
+          SITE_URL: ${{ github.ref_name == 'main' && 'https://sourcecheck.tech' || 'https://preview.sourcecheck.tech' }}
+          SHA: ${{ github.sha }}
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure }}
+        run: deploy/coolify-deploy.sh
       - name: Report failed deploy on the board
         if: failure()
         env:
@@ -64,4 +69,4 @@ jobs:
           ISSUE: ${{ vars.BOARD_ISSUE || '1' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/comments" -f body="[ci] NOTE -> louis,leo: deploy of ${TARGET} (${GITHUB_SHA::7}) FAILED or rolled back. ${TARGET} still serves the previous version unless the log says the rollback failed too. Log: ${RUN_URL}"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/comments" -f body="[ci] NOTE -> louis,leo: deploy of ${TARGET} (${GITHUB_SHA::7}) FAILED or rolled back. ${TARGET} should still serve the previous version unless the log says the rollback failed too. Log: ${RUN_URL}"
