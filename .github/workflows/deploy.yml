@@ -53,6 +53,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 2   # the parent commit is the fallback target of a rollback drill
       - name: Deploy ${{ env.TARGET }} @ ${{ github.sha }}
         env:
           COOLIFY_URL: ${{ vars.COOLIFY_URL }}
@@ -61,9 +62,10 @@ jobs:
           SITE_URL: ${{ github.ref_name == 'main' && 'https://sourcecheck.tech' || 'https://preview.sourcecheck.tech' }}
           SHA: ${{ github.sha }}
           SIMULATE_FAILURE: ${{ inputs.simulate_failure }}
-        run: deploy/coolify-deploy.sh
+        run: |
+          DRILL_ROLLBACK_TO="$(git rev-parse --verify --quiet 'HEAD^' || true)" deploy/coolify-deploy.sh
       - name: Report failed deploy on the board
-        if: failure()
+        if: ${{ failure() && !inputs.simulate_failure }}   # a drill ends red on purpose: no board note
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ vars.BOARD_ISSUE || '1' }}

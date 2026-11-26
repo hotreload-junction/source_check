@@ -78,7 +78,10 @@ Limits:
 - A rollback rebuilds the previous commit (build cache makes this quick). Compose apps have no rolling updates, so every
   deployment has a short interruption.
 - A rollback does not undo database changes. `create_all` never alters existing tables.
-- Rollback drill: Actions -> deploy -> Run workflow on `dev` with **simulate_failure** (the run ends red on purpose).
+- Rollback drill: Actions -> deploy -> Run workflow on `dev` with **simulate_failure**. The head of the branch is
+  deployed, treated as failed and rolled back: to the release that ran before, or to the parent commit if the head
+  already runs. The run ends red on purpose (no board note), and preview then serves the older commit: run the workflow
+  once more without the option.
 
 ## Backups
 

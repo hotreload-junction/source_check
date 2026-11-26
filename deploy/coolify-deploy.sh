@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploy one commit to one Coolify application, verify it from outside, roll back if it is unhealthy.
 # Run by .github/workflows/deploy.yml after tools/check passed. Needs curl and jq.
-#   env: COOLIFY_URL COOLIFY_TOKEN APP_UUID SITE_URL SHA (full commit)  [SIMULATE_FAILURE=true: rollback drill]
+#   env: COOLIFY_URL COOLIFY_TOKEN APP_UUID SITE_URL SHA (full commit)
+#        [SIMULATE_FAILURE=true: rollback drill; DRILL_ROLLBACK_TO: its target if the site already serves SHA]
 # Steps: remember the release that works now -> pin SHA on the app -> deploy -> wait -> smoke test the public site.
 # On failure: pin the previous commit again and, if the site no longer serves it, redeploy it. Always exit 1 then.
 # The app stays pinned to the last verified commit, so a manual "Deploy" in Coolify never ships untested code.
@@ -81,6 +82,10 @@ running="$(site_version)"
 if [[ "$running" =~ ^[0-9a-f]{40}$ ]]; then previous="$running"          # what works right now
 elif [[ "$pinned" =~ ^[0-9a-f]{40}$ ]]; then previous="$pinned"          # site down: the last verified commit
 else previous=""; fi
+# A drill on the commit that already runs would have nothing to return to: use the commit the workflow names.
+if [ "${SIMULATE_FAILURE:-false}" = true ] && { [ -z "$previous" ] || [ "$previous" = "$SHA" ]; }; then
+  previous="${DRILL_ROLLBACK_TO:-}"
+fi
 
 log "releasing $SHA to $site (previous: ${previous:-none})"
 if release "$SHA"; then
