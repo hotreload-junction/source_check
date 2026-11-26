@@ -23,6 +23,9 @@ Coolify (`https://server.make-my-homework.com`), project **Source Check**, serve
 - Application settings: GitHub app `sourcecheck-deploy`, base directory `/deploy`, compose file
   [`/docker-compose.coolify.yml`](../deploy/docker-compose.coolify.yml), **auto deploy off** (the Action deploys),
   domain on service `web`, port 80.
+- **Security settings that must stay:** Advanced -> Build -> build arguments **managed manually** (API
+  `inject_build_args_to_dockerfile=false`; otherwise Coolify writes every secret into the image history), "Use Docker
+  build secrets" off, all environment values redacted in deployment logs.
 - The database is a separate Coolify resource because Coolify cannot back up databases inside a Git-based compose app.
   Each environment has its own network; only the backend joins it, so preview cannot reach the live database.
 - Coolify's Traefik on the VPS terminates TLS (Let's Encrypt). `web` (Caddy) serves the UI, proxies `/api` and sets
@@ -52,10 +55,13 @@ share API keys unless set differently: mind the rate limits.
 
 | Name | Kind | Value |
 |---|---|---|
-| `COOLIFY_TOKEN` | secret | Coolify API token, abilities `read`, `write`, `deploy`, limited to the project Source Check |
+| `COOLIFY_TOKEN` | secret | Coolify API token, abilities `read`, `write`, `deploy`, limited to the project Source Check, with an expiry |
 | `COOLIFY_URL` | variable | `https://server.make-my-homework.com` (unset = the workflow is skipped) |
 | `COOLIFY_APP_UUID_LIVE` | variable | application UUID, see above |
 | `COOLIFY_APP_UUID_PREVIEW` | variable | application UUID, see above |
+
+**Who can control the server:** a token with `write`, and anyone who can push to `dev` or `main` (they control the
+compose file Coolify runs), can get root on the VPS, which hosts preview and live. Keep both circles small.
 
 ## How a deployment works ([`deploy/coolify-deploy.sh`](../deploy/coolify-deploy.sh))
 
