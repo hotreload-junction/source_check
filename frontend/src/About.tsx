@@ -74,9 +74,11 @@ export function About() {
     <div style={{ minHeight: '100dvh', background: '#fafaf9', color: TH.ink, fontFamily: TH.font }}>
       <div style={{ maxWidth: 1040, margin: '0 auto', padding: compact ? 'max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))' : '36px 40px 72px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 19, letterSpacing: '-.02em' }}>
+          <a href="#/" aria-label="Back to start" title="Back to start" style={{ display: 'grid', placeItems: 'center', width: 44, height: 44, color: TH.ink }}>
+            <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+          </a>
           <a href="#/" title="Back to start" style={{ color: TH.ink, textDecoration: 'none' }}><Wordmark /></a>
           <a href="#/methodology" style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 600, letterSpacing: 0, color: TH.mut, textDecoration: 'none', padding: compact ? '10px 4px' : '6px 4px' }}>How it works</a>
-          <a href="#/" style={{ marginLeft: compact ? 16 : 32, fontSize: 14, fontWeight: 600, letterSpacing: 0, color: TH.mut, textDecoration: 'none', padding: compact ? '10px 4px' : '6px 4px' }}>Back</a>
         </div>
 
         {/* hero */}
@@ -180,10 +182,6 @@ export function About() {
             ))}
           </div>
         </section>
-
-        <footer style={{ marginTop: compact ? 56 : 88, textAlign: 'center', fontSize: 14, color: TH.mut }}>
-          Built with <span role="img" aria-label="love">♥️</span> by Louis &amp; Leonard @ Junction 2026
-        </footer>
       </div>
     </div>
   );

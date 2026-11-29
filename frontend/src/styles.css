@@ -27,3 +27,10 @@ details > summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Impressum and privacy policy (Legal.tsx): rendered markdown */
+.st-legal { line-height: 1.65; font-size: 16px; overflow-wrap: anywhere; }
+.st-legal h1 { font-size: 32px; line-height: 1.15; letter-spacing: -.03em; margin: 40px 0 24px; }
+.st-legal h2 { font-size: 20px; letter-spacing: -.01em; margin: 32px 0 8px; }
+.st-legal table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 14px; overflow-wrap: normal; }
+.st-legal th, .st-legal td { border: 1px solid #e6e6ea; padding: 8px 10px; text-align: left; vertical-align: top; }

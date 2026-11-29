@@ -215,6 +215,10 @@ export function Landing() {
           )}
         </div>
 
+        <footer style={{ display: 'flex', justifyContent: 'center', gap: 24, paddingTop: 24, fontSize: 13 }}>
+          <a href="#/impressum" style={{ color: TH.mut, textDecoration: 'none', padding: '6px 4px' }}>Impressum</a>
+          <a href="#/privacy" style={{ color: TH.mut, textDecoration: 'none', padding: '6px 4px' }}>Privacy policy</a>
+        </footer>
       </div>
     </div>
   );

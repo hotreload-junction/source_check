@@ -42,7 +42,7 @@ const SECTIONS: [string, string][] = [
 const STACK: [string, string][] = [
   ['Frontend', 'React 18, TypeScript and Vite. The source graph is drawn by our own SVG renderer.'],
   ['Backend', 'Python with FastAPI. One background thread per analysis, progress streamed live (SSE).'],
-  ['Language models', 'Claude models through the Anthropic API: a strong model verifies, a cheap one picks claims. The Hostinger AI Router is a selectable alternative.'],
+  ['Language models', 'DeepSeek through Verda’s inference API in Finland: one model picks claims and checks them. The Anthropic API and the Hostinger AI Router are selectable alternatives.'],
   ['Quote matching', 'rapidfuzz finds the model’s quote in the fetched page; trafilatura extracts the article body.'],
   ['Web data', 'Context.dev fetches pages, Exa finds missing sources, RDAP gives domain age, the Wayback Machine the first capture.'],
   ['Storage', 'MariaDB holds results and the audit trail; every step is cached by a hash of its input.'],
@@ -602,6 +602,10 @@ export function Methodology() {
                 <span style={{ color: TH.mut }}>{v}</span>
               </div>
             ))}
+            <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : '150px 1fr', gap: compact ? 3 : 12, padding: '10px 0', borderTop: `1px solid ${TH.line}`, ...body }}>
+              <b>Source code</b>
+              <a href="https://github.com/hotreload-junction/source_check" target="_blank" rel="noreferrer" style={{ color: BLUE, overflowWrap: 'anywhere' }}>github.com/hotreload-junction/source_check</a>
+            </div>
           </div>
         </Section>
       </div>
